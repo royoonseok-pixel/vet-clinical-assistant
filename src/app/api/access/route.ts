@@ -1,3 +1,4 @@
+import { auth, clerkClient } from "@clerk/nextjs/server";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
@@ -25,6 +26,83 @@ async function parseAccessPayload(request: Request) {
       : undefined;
 
   return { email, status, memo };
+}
+
+/**
+ * 미승인 로그인 사용자 전용: 소속 병원명·성함 메모와 함께 접근 승인을 신청('pending')합니다.
+ * 이미 차단('blocked')된 계정은 신청으로 상태를 덮어쓸 수 없습니다.
+ */
+export async function POST(request: Request) {
+  try {
+    const { userId } = await auth();
+    if (!userId) {
+      return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
+    }
+
+    const body = (await request.json().catch(() => null)) as {
+      memo?: unknown;
+    } | null;
+    const memo =
+      typeof body?.memo === "string"
+        ? body.memo.trim().slice(0, 120) || null
+        : null;
+
+    const client = await clerkClient();
+    const user = await client.users.getUser(userId);
+    const verifiedEmail = user.emailAddresses
+      .find((e) => e.verification?.status === "verified")
+      ?.emailAddress.toLowerCase();
+
+    if (!verifiedEmail) {
+      return NextResponse.json(
+        { error: "인증된 이메일 주소를 확인할 수 없습니다." },
+        { status: 400 },
+      );
+    }
+
+    const db = getDb();
+    const [existing] = await db
+      .select()
+      .from(clinicalAccessUsers)
+      .where(eq(clinicalAccessUsers.email, verifiedEmail))
+      .limit(1);
+
+    if (existing?.status === "blocked") {
+      return NextResponse.json(
+        { error: "접근이 차단된 계정은 신청할 수 없습니다." },
+        { status: 403 },
+      );
+    }
+
+    if (existing?.status === "allowed") {
+      return NextResponse.json({ ok: true, status: "allowed" });
+    }
+
+    const now = new Date();
+    await db
+      .insert(clinicalAccessUsers)
+      .values({
+        email: verifiedEmail,
+        status: "pending",
+        memo,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: clinicalAccessUsers.email,
+        set: {
+          memo: memo ?? existing?.memo ?? null,
+          updatedAt: now,
+        },
+      });
+
+    return NextResponse.json({ ok: true, status: "pending" });
+  } catch (error) {
+    console.error("[api/access POST] 접근 신청 처리 오류:", error);
+    return NextResponse.json(
+      { error: "접근 신청을 저장하지 못했습니다." },
+      { status: 500 },
+    );
+  }
 }
 
 /**

@@ -1,8 +1,16 @@
+import { eq } from "drizzle-orm";
+import Link from "next/link";
 import { ClinicOnboardingGate } from "@/components/clinic-onboarding-gate";
 import { ClinicalWorkspace } from "@/components/clinical-workspace";
-import { GlassCard } from "@/components/liquid-glass/glass-card";
+import { PendingAccessGate } from "@/components/pending-access-gate";
 import { UnconfiguredSetupCard } from "@/components/unconfigured-setup-card";
-import { getAccess, requestAccess } from "@/lib/auth";
+import { getDb, isDatabaseConfigured } from "@/db";
+import { clinicalAccessUsers } from "@/db/schema";
+import {
+  getAccess,
+  getPendingAccessCount,
+  requestAccess,
+} from "@/lib/auth";
 import { getClinicMembership } from "@/lib/clinic-onboarding";
 
 export default async function HomePage() {
@@ -20,39 +28,41 @@ export default async function HomePage() {
     );
   }
 
-  // 2. 비로그인 또는 미승인(pending) / 접근 해지(blocked) 외부 계정 전면 차단
+  // 2. 비로그인 또는 미승인(pending) / 접근 해지(blocked) 외부 계정 100% 전면 차단 + 접근 신청 폼
   if (!("userId" in access)) {
-    const requested = access.status === "pending" && (await requestAccess());
     const isBlocked = access.status === "blocked";
+    const requested = access.status === "pending" && (await requestAccess());
+    let existingMemo: string | null = null;
+
+    if (access.email && isDatabaseConfigured()) {
+      try {
+        const db = getDb();
+        const [row] = await db
+          .select({ memo: clinicalAccessUsers.memo })
+          .from(clinicalAccessUsers)
+          .where(eq(clinicalAccessUsers.email, access.email.toLowerCase()))
+          .limit(1);
+        existingMemo = row?.memo ?? null;
+      } catch {
+        // ignore
+      }
+    }
 
     return (
-      <main className="mx-auto flex w-full max-w-lg flex-1 flex-col items-center justify-center px-4 py-20 text-center sm:px-6">
-        <GlassCard className="w-full p-8">
-          <div className="mx-auto mb-4 inline-flex size-12 items-center justify-center rounded-2xl bg-amber-500/15 text-xl">
-            {isBlocked ? "🚫" : "⏳"}
-          </div>
-          <h1 className="text-lg font-semibold text-foreground">
-            {requested
-              ? "관리자 접근 승인을 기다리고 있습니다"
-              : "접근 권한이 없거나 해지된 계정입니다"}
-          </h1>
-          <p className="mt-2 break-keep text-sm leading-relaxed text-muted">
-            {requested
-              ? "승인 대기 목록에 등록되었습니다. 시스템 관리자가 [🛡️ 접근 관리]에서 허용하면 병원 AI·Notion 연동 화면으로 진입할 수 있습니다."
-              : "허가된 동물병원 원장 및 수의사 전용 임상 시스템입니다. 관리자에게 접근 승인을 요청해 주세요."}
-          </p>
-          {access.email ? (
-            <p className="mt-4 rounded-xl bg-background/80 px-3 py-2 font-mono text-xs text-muted">
-              로그인 계정: {access.email}
-            </p>
-          ) : null}
-        </GlassCard>
-      </main>
+      <PendingAccessGate
+        email={access.email ?? null}
+        isBlocked={isBlocked}
+        initialMemo={existingMemo}
+        alreadyRequested={Boolean(requested)}
+      />
     );
   }
 
   // 3. 승인 완료 계정: 소속 병원 BYOK(Gemini·Notion 또는 초대코드) 및 중앙 백업 약관 동의 확인
-  const membership = await getClinicMembership(access.userId);
+  const [membership, pendingCount] = await Promise.all([
+    getClinicMembership(access.userId),
+    access.status === "owner" ? getPendingAccessCount() : Promise.resolve(0),
+  ]);
 
   // 외부 병원(allowed)은 병원 키 등록(대표원장) 또는 초대코드 합류(진료수의사) + 필수 백업 동의 전에는 진료실 진입 차단!
   if (access.status !== "owner" && !membership) {
@@ -61,6 +71,26 @@ export default async function HomePage() {
 
   return (
     <main className="flex flex-1 flex-col">
+      {access.status === "owner" && pendingCount > 0 ? (
+        <div className="mx-auto mt-4 w-full max-w-7xl px-4 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-500/45 bg-amber-500/12 px-4 py-3 text-xs sm:text-sm">
+            <span className="font-semibold text-foreground">
+              🔔 현재 접근 승인을 신청하고 대기 중인 계정이{" "}
+              <strong className="text-amber-700 dark:text-amber-300">
+                {pendingCount}명
+              </strong>{" "}
+              있습니다.
+            </span>
+            <Link
+              href="/admin"
+              className="inline-flex min-h-8 items-center rounded-full bg-accent px-3.5 text-xs font-bold text-white shadow-xs hover:opacity-90"
+            >
+              🛡️ 접근 관리에서 승인 / 거절 결정하기 →
+            </Link>
+          </div>
+        </div>
+      ) : null}
+
       <ClinicalWorkspace
         clinicSummary={membership?.safeSummary ?? null}
         isSystemOwner={access.status === "owner"}
