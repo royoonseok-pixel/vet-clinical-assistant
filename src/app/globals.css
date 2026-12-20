@@ -1,0 +1,72 @@
+@import "tailwindcss";
+
+/* <html>의 .dark 클래스로 다크 모드 제어 */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  /* Apple HIG + Liquid Glass Light Clinical Palette */
+  --background: #f5f7fb;
+  --surface: #ffffff;
+  --border: #dce3ee;
+  --foreground: #0f172a;
+  --muted: #5b677a;
+  --accent: #0071e3;
+  --accent-soft: #e3f0ff;
+  --danger: #d70015;
+  color-scheme: light;
+}
+
+.dark {
+  /* Apple HIG + Liquid Glass Dark Clinical Palette */
+  --background: #0b0f15;
+  --surface: #141a22;
+  --border: #253041;
+  --foreground: #eef2f7;
+  --muted: #94a3b8;
+  --accent: #1a82ff;
+  --accent-soft: #102a49;
+  --danger: #ff453a;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-border: var(--border);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --font-sans: "Pretendard", -apple-system, BlinkMacSystemFont,
+    "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+/* Liquid Glass WebGL 렌즈가 아름답게 굴절시킬 은은한 3중 배경 그라데이션 */
+body {
+  background:
+    radial-gradient(50rem 34rem at 8% -6%, rgb(0 113 227 / 0.16), transparent 70%),
+    radial-gradient(46rem 30rem at 98% 4%, rgb(16 185 129 / 0.12), transparent 70%),
+    radial-gradient(42rem 30rem at 52% 104%, rgb(99 102 241 / 0.10), transparent 70%),
+    var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.dark body {
+  background:
+    radial-gradient(50rem 34rem at 8% -6%, rgb(56 152 255 / 0.18), transparent 70%),
+    radial-gradient(46rem 30rem at 98% 4%, rgb(45 212 191 / 0.13), transparent 70%),
+    radial-gradient(42rem 30rem at 52% 104%, rgb(129 140 248 / 0.11), transparent 70%),
+    var(--background);
+}
+
+/* 모바일 오터치 방지 및 빠른 탭 반응 */
+button,
+[role="tab"],
+[role="radio"],
+a {
+  touch-action: manipulation;
+}

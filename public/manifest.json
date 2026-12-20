@@ -1,0 +1,33 @@
+{
+  "id": "/",
+  "name": "반려동물 통합 진단 · 약물 · 마취 계산기",
+  "short_name": "진단·약물 계산기",
+  "description": "Ettinger 9판 · Tobias · Plumb's · BSAVA 기반 수의 임상 감별진단 알고리즘 및 약물·마취·응급 즉시 계산기",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f5f5f7",
+  "theme_color": "#0071e3",
+  "lang": "ko",
+  "categories": ["medical", "utilities"],
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
