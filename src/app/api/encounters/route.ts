@@ -2,7 +2,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { clinicalEncounters, clinicalPatients } from "@/db/schema";
-import { getAllowedUserId } from "@/lib/auth";
+import { isOwner } from "@/lib/auth";
 import { validateWeightKg } from "@/lib/clinical-engine.mjs";
 
 /**
@@ -10,13 +10,13 @@ import { validateWeightKg } from "@/lib/clinical-engine.mjs";
  */
 export async function GET(request: Request) {
   try {
-    const userId = await getAllowedUserId();
-    if (!userId) {
+    if (!(await isOwner())) {
       return NextResponse.json(
-        { error: "승인된 계정만 진료 히스토리를 조회할 수 있습니다." },
+        { error: "외부 병원은 운영자 Neon DB를 사용하지 않습니다." },
         { status: 403 },
       );
     }
+    const userId = "owner";
 
     const { searchParams } = new URL(request.url);
     const patientId = searchParams.get("patientId")?.trim();
@@ -55,13 +55,13 @@ export async function GET(request: Request) {
  */
 export async function POST(request: Request) {
   try {
-    const userId = await getAllowedUserId();
-    if (!userId) {
+    if (!(await isOwner())) {
       return NextResponse.json(
-        { error: "승인된 계정만 진료 기록을 저장할 수 있습니다." },
+        { error: "외부 병원은 운영자 Neon DB를 사용하지 않습니다." },
         { status: 403 },
       );
     }
+    const userId = "owner";
 
     const body = (await request.json().catch(() => null)) as Record<
       string,

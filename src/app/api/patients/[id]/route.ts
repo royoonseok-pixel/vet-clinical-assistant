@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { clinicalPatients } from "@/db/schema";
-import { getAllowedUserId } from "@/lib/auth";
+import { isOwner } from "@/lib/auth";
 import { validateWeightKg } from "@/lib/clinical-engine.mjs";
 import {
   PATIENT_RISK_FLAGS,
@@ -23,13 +23,13 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> },
 ) {
   try {
-    const userId = await getAllowedUserId();
-    if (!userId) {
+    if (!(await isOwner())) {
       return NextResponse.json(
-        { error: "승인된 계정만 환자 차트를 수정할 수 있습니다." },
+        { error: "외부 병원은 운영자 Neon DB를 사용하지 않습니다." },
         { status: 403 },
       );
     }
+    const userId = "owner";
 
     const { id } = await context.params;
     const body = (await request.json().catch(() => null)) as Record<
@@ -132,13 +132,13 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> },
 ) {
   try {
-    const userId = await getAllowedUserId();
-    if (!userId) {
+    if (!(await isOwner())) {
       return NextResponse.json(
-        { error: "승인된 계정만 환자 차트를 삭제할 수 있습니다." },
+        { error: "외부 병원은 운영자 Neon DB를 사용하지 않습니다." },
         { status: 403 },
       );
     }
+    const userId = "owner";
 
     const { id } = await context.params;
     const db = getDb();

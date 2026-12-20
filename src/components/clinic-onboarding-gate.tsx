@@ -246,12 +246,16 @@ export function ClinicOnboardingForm({
                   병원 전용 Google Gemini API Key {isEditingDirector ? "(변경 시에만 입력)" : "*"}
                 </label>
                 <a
-                  href="https://aistudio.google.com/apikey"
+                  href={
+                    userEmail
+                      ? `https://aistudio.google.com/apikey?authuser=${encodeURIComponent(userEmail)}`
+                      : "https://aistudio.google.com/apikey"
+                  }
                   target="_blank"
                   rel="noreferrer"
                   className="font-semibold text-accent underline"
                 >
-                  키 발급받기 ↗
+                  본인 계정으로 키 발급 ↗
                 </a>
               </div>
               <GlassInput
@@ -313,17 +317,30 @@ export function ClinicOnboardingForm({
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-muted">
-                (선택) 병원 자체 Neon PostgreSQL DATABASE_URL
-              </label>
+              <div className="mb-1 flex items-center justify-between text-xs">
+                <label className="font-semibold text-muted">
+                  (선택) 병원 자체 Neon PostgreSQL DATABASE_URL
+                </label>
+                <a
+                  href="https://console.neon.tech"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-semibold text-accent underline"
+                >
+                  개인 Neon DB 발급 ↗
+                </a>
+              </div>
               <GlassInput
                 type="password"
                 size="md"
                 value={customDatabaseUrl}
                 onValueChange={setCustomDatabaseUrl}
-                placeholder="미입력 시 Notion 데이터베이스 + 기기 캐시 모드로 간편 작동합니다"
+                placeholder="미입력 시 본인 Notion 데이터베이스 + 본인 기기 저장소만 사용 (운영자 DB 미사용)"
                 className="w-full"
               />
+              <p className="mt-1.5 text-[11px] leading-relaxed text-muted">
+                ※ 위 발급 링크들은 접속하신 선생님의 브라우저에 현재 로그인된 구글·노션·네온 개인 계정으로 열립니다 (운영자 계정/키는 절대 공유·사용되지 않습니다).
+              </p>
             </div>
           </>
         ) : (

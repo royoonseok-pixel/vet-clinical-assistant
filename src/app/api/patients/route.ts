@@ -2,7 +2,7 @@ import { desc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { clinicalPatients } from "@/db/schema";
-import { getAllowedUserId } from "@/lib/auth";
+import { isOwner } from "@/lib/auth";
 import { validateWeightKg } from "@/lib/clinical-engine.mjs";
 import {
   PATIENT_RISK_FLAGS,
@@ -20,13 +20,13 @@ const VALID_SEX_IDS = new Set<string>(SEX_NEUTER_OPTIONS.map((s) => s.value));
  */
 export async function GET() {
   try {
-    const userId = await getAllowedUserId();
-    if (!userId) {
+    if (!(await isOwner())) {
       return NextResponse.json(
-        { error: "승인된 계정만 환자 차트를 조회할 수 있습니다." },
+        { error: "외부 병원은 운영자 Neon DB 대신 각 병원의 개별 Notion/DB만 사용합니다." },
         { status: 403 },
       );
     }
+    const userId = "owner";
 
     const db = getDb();
     const rows = await db
@@ -51,13 +51,13 @@ export async function GET() {
  */
 export async function POST(request: Request) {
   try {
-    const userId = await getAllowedUserId();
-    if (!userId) {
+    if (!(await isOwner())) {
       return NextResponse.json(
-        { error: "승인된 계정만 환자 기록을 저장할 수 있습니다." },
+        { error: "외부 병원은 운영자 Neon DB 대신 각 병원의 개별 Notion/DB만 사용합니다." },
         { status: 403 },
       );
     }
+    const userId = "owner";
 
     const body = (await request.json().catch(() => null)) as Record<
       string,
