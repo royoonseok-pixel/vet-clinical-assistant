@@ -101,6 +101,16 @@ export async function POST(request: Request) {
     const creds =
       "userId" in access ? await resolveEffectiveClinicCredentials(access) : null;
 
+    if ("userId" in access && access.status !== "owner" && !creds) {
+      return NextResponse.json(
+        {
+          error:
+            "소속 병원의 AI·Notion 키 연동 및 이용 약관 동의 완료 후 사용할 수 있습니다.",
+        },
+        { status: 403 },
+      );
+    }
+
     const body = (await request.json().catch(() => null)) as {
       species?: unknown;
       weightKg?: unknown;
@@ -113,9 +123,13 @@ export async function POST(request: Request) {
     } | null;
 
     const historyText =
-      typeof body?.historyText === "string" ? body.historyText.trim() : "";
+      typeof body?.historyText === "string"
+        ? body.historyText.trim().slice(0, 2500)
+        : "";
     const vitalsText =
-      typeof body?.vitalsText === "string" ? body.vitalsText.trim() : "";
+      typeof body?.vitalsText === "string"
+        ? body.vitalsText.trim().slice(0, 1500)
+        : "";
 
     if (!historyText && !vitalsText) {
       return NextResponse.json(

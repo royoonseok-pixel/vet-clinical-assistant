@@ -184,8 +184,9 @@ export function ClinicalWorkspace({
 } = {}) {
   const { showToast } = useToast();
 
-  const patients = useLocalPatients();
-  const allEncounters = useLocalEncounters();
+  const storageScope = clinicSummary?.clinicId ?? userEmail ?? "local";
+  const patients = useLocalPatients(storageScope);
+  const allEncounters = useLocalEncounters(storageScope);
   const [patientSearch, setPatientSearch] = useState("");
   const [sidebarOpenMobile, setSidebarOpenMobile] = useState(false);
   const [showNewPatientModal, setShowNewPatientModal] = useState(false);
@@ -355,7 +356,7 @@ export function ClinicalWorkspace({
   }
 
   function handleDeleteSavedPatient(row: LocalClinicalPatient) {
-    deleteLocalPatient(row.id);
+    deleteLocalPatient(row.id, storageScope);
     if (activePatient.id === row.id) {
       const quick = createQuickEmergencyProfile(row.species);
       setActivePatient(quick);
@@ -412,21 +413,24 @@ export function ClinicalWorkspace({
 
       setLastNotionUrl(data.notionPageUrl);
       if (activePatient.id) {
-        createLocalEncounter({
-          patientId: activePatient.id,
-          weightAtVisitKg: effectiveWeightKg,
-          chiefComplaint: historyText,
-          vitalsAndLabs: vitalsText,
-          ddxSnapshot: ddxAnalysis,
-          selectedDiagnoses: activePatient.selectedDiagnoses,
-          medicalPlan: fluidPlan
-            ? {
-                dehydrationPercent,
-                correctionHours,
-                totalFluidMlPerHr: fluidPlan.totalMlPerHr,
-              }
-            : null,
-        });
+        createLocalEncounter(
+          {
+            patientId: activePatient.id,
+            weightAtVisitKg: effectiveWeightKg,
+            chiefComplaint: historyText,
+            vitalsAndLabs: vitalsText,
+            ddxSnapshot: ddxAnalysis,
+            selectedDiagnoses: activePatient.selectedDiagnoses,
+            medicalPlan: fluidPlan
+              ? {
+                  dehydrationPercent,
+                  correctionHours,
+                  totalFluidMlPerHr: fluidPlan.totalMlPerHr,
+                }
+              : null,
+          },
+          storageScope,
+        );
       }
       showToast(
         "✅ 소속 병원 Notion 차트 저장 및 중앙 아카이브 백업이 완료되었습니다!",
@@ -448,21 +452,24 @@ export function ClinicalWorkspace({
       showToast(weightValidation.error, "warning");
       return;
     }
-    createLocalEncounter({
-      patientId: activePatient.id,
-      weightAtVisitKg: effectiveWeightKg,
-      chiefComplaint: historyText,
-      vitalsAndLabs: vitalsText,
-      ddxSnapshot: ddxAnalysis,
-      selectedDiagnoses: activePatient.selectedDiagnoses,
-      medicalPlan: fluidPlan
-        ? {
-            dehydrationPercent,
-            correctionHours,
-            totalFluidMlPerHr: fluidPlan.totalMlPerHr,
-          }
-        : null,
-    });
+    createLocalEncounter(
+      {
+        patientId: activePatient.id,
+        weightAtVisitKg: effectiveWeightKg,
+        chiefComplaint: historyText,
+        vitalsAndLabs: vitalsText,
+        ddxSnapshot: ddxAnalysis,
+        selectedDiagnoses: activePatient.selectedDiagnoses,
+        medicalPlan: fluidPlan
+          ? {
+              dehydrationPercent,
+              correctionHours,
+              totalFluidMlPerHr: fluidPlan.totalMlPerHr,
+            }
+          : null,
+      },
+      storageScope,
+    );
     showToast("💾 오늘 내원 진료 기록을 앱 내부에 즉시 저장했습니다.", "success");
   }
 
@@ -564,12 +571,16 @@ export function ClinicalWorkspace({
       return;
     }
 
-    const updated = updateLocalPatient(activePatient.id, {
-      species: activePatient.species,
-      sexNeuter: activePatient.sexNeuter,
-      weightKg: weightValidation.weightKg,
-      riskFlags: activePatient.riskFlags,
-    });
+    const updated = updateLocalPatient(
+      activePatient.id,
+      {
+        species: activePatient.species,
+        sexNeuter: activePatient.sexNeuter,
+        weightKg: weightValidation.weightKg,
+        riskFlags: activePatient.riskFlags,
+      },
+      storageScope,
+    );
     if (!updated) {
       showToast("환축 기록을 찾을 수 없습니다.", "error");
       return;
@@ -592,18 +603,21 @@ export function ClinicalWorkspace({
       return;
     }
 
-    const created = createLocalPatient({
-      name: newName.trim(),
-      chartNo: newChartNo.trim() || null,
-      species: newSpecies,
-      breed: newBreed.trim() || null,
-      sexNeuter: newSex,
-      ageText: newAge.trim() || null,
-      weightKg: check.weightKg,
-      riskFlags: activePatient.isQuickEmergencyMode
-        ? activePatient.riskFlags
-        : [],
-    });
+    const created = createLocalPatient(
+      {
+        name: newName.trim(),
+        chartNo: newChartNo.trim() || null,
+        species: newSpecies,
+        breed: newBreed.trim() || null,
+        sexNeuter: newSex,
+        ageText: newAge.trim() || null,
+        weightKg: check.weightKg,
+        riskFlags: activePatient.isQuickEmergencyMode
+          ? activePatient.riskFlags
+          : [],
+      },
+      storageScope,
+    );
 
     const profile = patientRowToProfile(created);
     setActivePatient({
@@ -1236,7 +1250,7 @@ export function ClinicalWorkspace({
                         </button>
                         <button
                           type="button"
-                          onClick={() => deleteLocalEncounter(enc.id)}
+                          onClick={() => deleteLocalEncounter(enc.id, storageScope)}
                           aria-label="내원 기록 삭제"
                           className="inline-flex size-7 items-center justify-center rounded-lg text-muted hover:bg-rose-500/15 hover:text-danger"
                         >

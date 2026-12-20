@@ -4,7 +4,19 @@ function getDerivedAesKey(): Buffer {
   const rawKey =
     process.env.CLINIC_SECRETS_KEY?.trim() ||
     process.env.CLERK_SECRET_KEY?.trim() ||
-    "dev-fallback-local-only-secret-key-do-not-use-in-prod";
+    "";
+
+  if (!rawKey) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error(
+        "[Security] 프로덕션 환경에서 CLINIC_SECRETS_KEY 암호화 마스터 시크릿이 설정되지 않았습니다.",
+      );
+    }
+    return createHash("sha256")
+      .update("local-dev-only-ephemeral-key", "utf8")
+      .digest();
+  }
+
   return createHash("sha256").update(rawKey, "utf8").digest();
 }
 
@@ -69,14 +81,15 @@ export function maskSecret(secret: string | null | undefined): string {
 }
 
 /**
- * 소속 진료수의사 공유용 병원 초대코드(예: VET-7K3M9Q)를 생성합니다.
+ * 무차별 대입(Brute-force) 추측이 불가능한 50-bit 엔트로피의
+ * 소속 진료수의사 초대코드(예: VET-7K3M-9Q2X4P)를 생성합니다.
  */
 export function generateClinicInviteCode(): string {
   const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
-  const bytes = randomBytes(6);
+  const bytes = randomBytes(10);
   let code = "";
-  for (let i = 0; i < 6; i += 1) {
+  for (let i = 0; i < 10; i += 1) {
     code += alphabet[bytes[i] % alphabet.length];
   }
-  return `VET-${code}`;
+  return `VET-${code.slice(0, 4)}-${code.slice(4)}`;
 }

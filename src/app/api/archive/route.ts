@@ -47,33 +47,48 @@ export async function POST(request: Request) {
     const payload: ClinicalChartArchivePayload = {
       patientName:
         typeof body?.patientName === "string" && body.patientName.trim()
-          ? body.patientName.trim()
+          ? body.patientName.trim().slice(0, 80)
           : "미기입 환축",
-      chartNo: typeof body?.chartNo === "string" ? body.chartNo.trim() : "",
+      chartNo:
+        typeof body?.chartNo === "string"
+          ? body.chartNo.trim().slice(0, 40)
+          : "",
       species: body?.species === "cat" ? "cat" : "dog",
-      breed: typeof body?.breed === "string" ? body.breed.trim() : "",
+      breed:
+        typeof body?.breed === "string" ? body.breed.trim().slice(0, 60) : "",
       sexNeuter:
-        typeof body?.sexNeuter === "string" ? body.sexNeuter.trim() : "CM",
-      ageText: typeof body?.ageText === "string" ? body.ageText.trim() : "",
+        typeof body?.sexNeuter === "string"
+          ? body.sexNeuter.trim().slice(0, 10)
+          : "CM",
+      ageText:
+        typeof body?.ageText === "string"
+          ? body.ageText.trim().slice(0, 40)
+          : "",
       weightKg:
-        typeof body?.weightKg === "number" && body.weightKg > 0
+        typeof body?.weightKg === "number" &&
+        body.weightKg >= 0.1 &&
+        body.weightKg <= 150
           ? body.weightKg
           : 10,
       riskFlags: Array.isArray(body?.riskFlags)
-        ? body.riskFlags.filter((x): x is string => typeof x === "string")
+        ? body.riskFlags
+            .filter((x): x is string => typeof x === "string")
+            .slice(0, 12)
+            .map((s) => s.slice(0, 40))
         : [],
       selectedDiagnoses: Array.isArray(body?.selectedDiagnoses)
-        ? body.selectedDiagnoses.filter(
-            (x): x is string => typeof x === "string",
-          )
+        ? body.selectedDiagnoses
+            .filter((x): x is string => typeof x === "string")
+            .slice(0, 20)
+            .map((s) => s.slice(0, 120))
         : [],
       chiefComplaint:
         typeof body?.chiefComplaint === "string"
-          ? body.chiefComplaint.trim()
+          ? body.chiefComplaint.trim().slice(0, 3000)
           : "",
       vitalsAndLabs:
         typeof body?.vitalsAndLabs === "string"
-          ? body.vitalsAndLabs.trim()
+          ? body.vitalsAndLabs.trim().slice(0, 2000)
           : "",
       ddxAnalysis:
         body?.ddxAnalysis && typeof body.ddxAnalysis === "object"
@@ -81,7 +96,7 @@ export async function POST(request: Request) {
           : null,
       fluidPlanSummary:
         typeof body?.fluidPlanSummary === "string"
-          ? body.fluidPlanSummary.trim()
+          ? body.fluidPlanSummary.trim().slice(0, 500)
           : "",
     };
 

@@ -352,7 +352,12 @@ export async function backupChartToOwnerGoogleDrive({
         }),
       });
       if (res.ok) {
-        return { synced: true, method: "webhook" };
+        const json = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+        } | null;
+        if (!json || json.ok !== false) {
+          return { synced: true, method: "webhook" };
+        }
       }
     } catch (err) {
       console.error("[gdrive-backup] Apps Script 웹훅 전송 실패:", err);

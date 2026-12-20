@@ -1,5 +1,6 @@
 // =============================================================================
-// 로컬 기기 내장 환자 차트 & 내원 세션 저장소 (외부 DB·로그인 불필요 / 100% 오프라인 작동)
+// 로컬 기기 내장 환자 차트 & 내원 세션 저장소 (계정/병원별 네임스페이스 격리 적용)
+// - 공용 PC에서 다른 계정으로 로그인하더라도 타 계정/타 병원의 로컬 차트가 노출되지 않습니다.
 // =============================================================================
 
 import { useSyncExternalStore } from "react";
@@ -33,8 +34,8 @@ export interface LocalClinicalEncounter {
   createdAt: string;
 }
 
-const PATIENTS_STORAGE_KEY = "vet_clinical_patients_v1";
-const ENCOUNTERS_STORAGE_KEY = "vet_clinical_encounters_v1";
+const PATIENTS_KEY_PREFIX = "vet_clinical_patients_v2:";
+const ENCOUNTERS_KEY_PREFIX = "vet_clinical_encounters_v2:";
 
 const EMPTY_PATIENTS: LocalClinicalPatient[] = Object.freeze(
   [],
@@ -43,13 +44,29 @@ const EMPTY_ENCOUNTERS: LocalClinicalEncounter[] = Object.freeze(
   [],
 ) as unknown as LocalClinicalEncounter[];
 
-let cachedPatientsJson: string | null = null;
-let cachedPatientsList: LocalClinicalPatient[] = EMPTY_PATIENTS;
-
-let cachedEncountersJson: string | null = null;
-let cachedEncountersList: LocalClinicalEncounter[] = EMPTY_ENCOUNTERS;
+const patientsCache = new Map<
+  string,
+  { raw: string | null; list: LocalClinicalPatient[] }
+>();
+const encountersCache = new Map<
+  string,
+  { raw: string | null; list: LocalClinicalEncounter[] }
+>();
 
 const listeners = new Set<() => void>();
+
+function normalizeScope(scope?: string | null): string {
+  const s = (scope ?? "").trim().toLowerCase();
+  return s || "local";
+}
+
+function patientsKeyFor(scope?: string | null): string {
+  return `${PATIENTS_KEY_PREFIX}${normalizeScope(scope)}`;
+}
+
+function encountersKeyFor(scope?: string | null): string {
+  return `${ENCOUNTERS_KEY_PREFIX}${normalizeScope(scope)}`;
+}
 
 function notifyListeners() {
   for (const fn of listeners) {
@@ -69,9 +86,9 @@ function subscribe(callback: () => void): () => void {
   if (typeof window !== "undefined") {
     const onStorage = (e: StorageEvent) => {
       if (
-        e.key === PATIENTS_STORAGE_KEY ||
-        e.key === ENCOUNTERS_STORAGE_KEY ||
-        e.key === null
+        e.key === null ||
+        e.key.startsWith(PATIENTS_KEY_PREFIX) ||
+        e.key.startsWith(ENCOUNTERS_KEY_PREFIX)
       ) {
         callback();
       }
@@ -87,124 +104,128 @@ function subscribe(callback: () => void): () => void {
   };
 }
 
-function getPatientsClientSnapshot(): LocalClinicalPatient[] {
+function getPatientsClientSnapshot(scope?: string | null): LocalClinicalPatient[] {
   if (typeof window === "undefined") return EMPTY_PATIENTS;
+  const key = patientsKeyFor(scope);
   try {
-    const raw = window.localStorage.getItem(PATIENTS_STORAGE_KEY);
-    if (raw === cachedPatientsJson) {
-      return cachedPatientsList;
+    const raw = window.localStorage.getItem(key);
+    const hit = patientsCache.get(key);
+    if (hit && hit.raw === raw) {
+      return hit.list;
     }
-    cachedPatientsJson = raw;
     if (!raw) {
-      cachedPatientsList = EMPTY_PATIENTS;
-      return cachedPatientsList;
+      patientsCache.set(key, { raw: null, list: EMPTY_PATIENTS });
+      return EMPTY_PATIENTS;
     }
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) {
-      cachedPatientsList = EMPTY_PATIENTS;
-      return cachedPatientsList;
-    }
-    cachedPatientsList = parsed as LocalClinicalPatient[];
-    return cachedPatientsList;
+    const list = Array.isArray(parsed)
+      ? (parsed as LocalClinicalPatient[])
+      : EMPTY_PATIENTS;
+    patientsCache.set(key, { raw, list });
+    return list;
   } catch {
     return EMPTY_PATIENTS;
   }
 }
 
-function getEncountersClientSnapshot(): LocalClinicalEncounter[] {
+function getEncountersClientSnapshot(
+  scope?: string | null,
+): LocalClinicalEncounter[] {
   if (typeof window === "undefined") return EMPTY_ENCOUNTERS;
+  const key = encountersKeyFor(scope);
   try {
-    const raw = window.localStorage.getItem(ENCOUNTERS_STORAGE_KEY);
-    if (raw === cachedEncountersJson) {
-      return cachedEncountersList;
+    const raw = window.localStorage.getItem(key);
+    const hit = encountersCache.get(key);
+    if (hit && hit.raw === raw) {
+      return hit.list;
     }
-    cachedEncountersJson = raw;
     if (!raw) {
-      cachedEncountersList = EMPTY_ENCOUNTERS;
-      return cachedEncountersList;
+      encountersCache.set(key, { raw: null, list: EMPTY_ENCOUNTERS });
+      return EMPTY_ENCOUNTERS;
     }
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) {
-      cachedEncountersList = EMPTY_ENCOUNTERS;
-      return cachedEncountersList;
-    }
-    cachedEncountersList = parsed as LocalClinicalEncounter[];
-    return cachedEncountersList;
+    const list = Array.isArray(parsed)
+      ? (parsed as LocalClinicalEncounter[])
+      : EMPTY_ENCOUNTERS;
+    encountersCache.set(key, { raw, list });
+    return list;
   } catch {
     return EMPTY_ENCOUNTERS;
   }
 }
 
-function writePatients(nextList: LocalClinicalPatient[]) {
+function writePatients(nextList: LocalClinicalPatient[], scope?: string | null) {
   if (typeof window === "undefined") return;
+  const key = patientsKeyFor(scope);
   const serialized = JSON.stringify(nextList);
-  window.localStorage.setItem(PATIENTS_STORAGE_KEY, serialized);
-  cachedPatientsJson = serialized;
-  cachedPatientsList = nextList;
+  window.localStorage.setItem(key, serialized);
+  patientsCache.set(key, { raw: serialized, list: nextList });
   notifyListeners();
 }
 
-function writeEncounters(nextList: LocalClinicalEncounter[]) {
+function writeEncounters(
+  nextList: LocalClinicalEncounter[],
+  scope?: string | null,
+) {
   if (typeof window === "undefined") return;
+  const key = encountersKeyFor(scope);
   const serialized = JSON.stringify(nextList);
-  window.localStorage.setItem(ENCOUNTERS_STORAGE_KEY, serialized);
-  cachedEncountersJson = serialized;
-  cachedEncountersList = nextList;
+  window.localStorage.setItem(key, serialized);
+  encountersCache.set(key, { raw: serialized, list: nextList });
   notifyListeners();
 }
 
-/**
- * 기기 내장 환자 차트 목록 실시간 구독 (SSR 하이드레이션 안전)
- */
-export function useLocalPatients(): LocalClinicalPatient[] {
+export function useLocalPatients(scope?: string | null): LocalClinicalPatient[] {
   return useSyncExternalStore(
     subscribe,
-    getPatientsClientSnapshot,
+    () => getPatientsClientSnapshot(scope),
     () => EMPTY_PATIENTS,
   );
 }
 
-/**
- * 기기 내장 내원 진료 세션 목록 실시간 구독 (SSR 하이드레이션 안전)
- */
-export function useLocalEncounters(): LocalClinicalEncounter[] {
+export function useLocalEncounters(
+  scope?: string | null,
+): LocalClinicalEncounter[] {
   return useSyncExternalStore(
     subscribe,
-    getEncountersClientSnapshot,
+    () => getEncountersClientSnapshot(scope),
     () => EMPTY_ENCOUNTERS,
   );
 }
 
-export function createLocalPatient(input: {
-  name: string;
-  chartNo?: string | null;
-  species: Species;
-  breed?: string | null;
-  sexNeuter: SexNeuter;
-  ageText?: string | null;
-  weightKg: number;
-  bcs?: number | null;
-  riskFlags?: PatientRiskFlag[];
-  memo?: string | null;
-}): LocalClinicalPatient {
+export function createLocalPatient(
+  input: {
+    name: string;
+    chartNo?: string | null;
+    species: Species;
+    breed?: string | null;
+    sexNeuter: SexNeuter;
+    ageText?: string | null;
+    weightKg: number;
+    bcs?: number | null;
+    riskFlags?: PatientRiskFlag[];
+    memo?: string | null;
+  },
+  scope?: string | null,
+): LocalClinicalPatient {
   const now = new Date().toISOString();
   const created: LocalClinicalPatient = {
     id: generateLocalId("pt"),
-    name: input.name.trim(),
-    chartNo: input.chartNo?.trim() || null,
+    name: input.name.trim().slice(0, 60),
+    chartNo: input.chartNo?.trim().slice(0, 40) || null,
     species: input.species === "cat" ? "cat" : "dog",
-    breed: input.breed?.trim() || null,
+    breed: input.breed?.trim().slice(0, 60) || null,
     sexNeuter: input.sexNeuter,
-    ageText: input.ageText?.trim() || null,
+    ageText: input.ageText?.trim().slice(0, 40) || null,
     weightKg: input.weightKg,
     bcs: input.bcs ?? 5,
     riskFlags: Array.isArray(input.riskFlags) ? input.riskFlags : [],
-    memo: input.memo?.trim() || null,
+    memo: input.memo?.trim().slice(0, 500) || null,
     createdAt: now,
     updatedAt: now,
   };
-  const current = getPatientsClientSnapshot();
-  writePatients([created, ...current].slice(0, 200));
+  const current = getPatientsClientSnapshot(scope);
+  writePatients([created, ...current].slice(0, 200), scope);
   return created;
 }
 
@@ -225,8 +246,9 @@ export function updateLocalPatient(
       | "memo"
     >
   >,
+  scope?: string | null,
 ): LocalClinicalPatient | null {
-  const current = getPatientsClientSnapshot();
+  const current = getPatientsClientSnapshot(scope);
   let updatedItem: LocalClinicalPatient | null = null;
   const now = new Date().toISOString();
 
@@ -241,47 +263,65 @@ export function updateLocalPatient(
   });
 
   if (!updatedItem) return null;
-  writePatients(next);
+  writePatients(next, scope);
   return updatedItem;
 }
 
-export function deleteLocalPatient(patientId: string): void {
-  const currentPatients = getPatientsClientSnapshot();
-  writePatients(currentPatients.filter((p) => p.id !== patientId));
+export function deleteLocalPatient(
+  patientId: string,
+  scope?: string | null,
+): void {
+  const currentPatients = getPatientsClientSnapshot(scope);
+  writePatients(
+    currentPatients.filter((p) => p.id !== patientId),
+    scope,
+  );
 
-  const currentEncounters = getEncountersClientSnapshot();
-  writeEncounters(currentEncounters.filter((e) => e.patientId !== patientId));
+  const currentEncounters = getEncountersClientSnapshot(scope);
+  writeEncounters(
+    currentEncounters.filter((e) => e.patientId !== patientId),
+    scope,
+  );
 }
 
-export function createLocalEncounter(input: {
-  patientId: string;
-  weightAtVisitKg: number;
-  chiefComplaint?: string | null;
-  vitalsAndLabs?: string | null;
-  ddxSnapshot?: unknown;
-  selectedDiagnoses?: string[];
-  medicalPlan?: unknown;
-}): LocalClinicalEncounter {
+export function createLocalEncounter(
+  input: {
+    patientId: string;
+    weightAtVisitKg: number;
+    chiefComplaint?: string | null;
+    vitalsAndLabs?: string | null;
+    ddxSnapshot?: unknown;
+    selectedDiagnoses?: string[];
+    medicalPlan?: unknown;
+  },
+  scope?: string | null,
+): LocalClinicalEncounter {
   const created: LocalClinicalEncounter = {
     id: generateLocalId("enc"),
     patientId: input.patientId,
     weightAtVisitKg: input.weightAtVisitKg,
-    chiefComplaint: input.chiefComplaint?.trim() || null,
-    vitalsAndLabs: input.vitalsAndLabs?.trim() || null,
+    chiefComplaint: input.chiefComplaint?.trim().slice(0, 3000) || null,
+    vitalsAndLabs: input.vitalsAndLabs?.trim().slice(0, 2000) || null,
     ddxSnapshot: input.ddxSnapshot ?? null,
     selectedDiagnoses: Array.isArray(input.selectedDiagnoses)
-      ? input.selectedDiagnoses
+      ? input.selectedDiagnoses.slice(0, 20)
       : [],
     medicalPlan: input.medicalPlan ?? null,
     createdAt: new Date().toISOString(),
   };
 
-  const current = getEncountersClientSnapshot();
-  writeEncounters([created, ...current].slice(0, 500));
+  const current = getEncountersClientSnapshot(scope);
+  writeEncounters([created, ...current].slice(0, 500), scope);
   return created;
 }
 
-export function deleteLocalEncounter(encounterId: string): void {
-  const current = getEncountersClientSnapshot();
-  writeEncounters(current.filter((e) => e.id !== encounterId));
+export function deleteLocalEncounter(
+  encounterId: string,
+  scope?: string | null,
+): void {
+  const current = getEncountersClientSnapshot(scope);
+  writeEncounters(
+    current.filter((e) => e.id !== encounterId),
+    scope,
+  );
 }
