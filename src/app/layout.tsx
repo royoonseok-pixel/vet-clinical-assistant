@@ -1,32 +1,27 @@
-import { ClerkProvider, Show, UserButton } from "@clerk/nextjs";
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
-import { Suspense, type ReactNode } from "react";
-import { AdminAccessLink } from "@/components/admin-access-link";
+import type { ReactNode } from "react";
 import { PwaInstallBar } from "@/components/pwa-install-bar";
-import { SignInGate } from "@/components/sign-in-gate";
 import { SiteFooter } from "@/components/site-footer";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ToastProvider } from "@/components/toast-provider";
-import {
-  getAccess,
-  getPendingAccessCount,
-  isClerkConfigured,
-} from "@/lib/auth";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
 export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f5f5f7" },
-    { media: "(prefers-color-scheme: dark)", color: "#111318" },
+    { media: "(prefers-color-scheme: light)", color: "#f5f7fb" },
+    { media: "(prefers-color-scheme: dark)", color: "#0b0f15" },
   ],
 };
 
 export const metadata: Metadata = {
-  title: "반려동물 통합 진단 · 약물 · 마취 계산기",
+  title: "수의 임상 진단 · 약물 · 마취 포켓 계산기",
   description:
-    "Ettinger 9판 · Tobias · Plumb's · BSAVA 기반 다중 동물병원 임상 감별진단(DDx), 내외과 처방 및 마취·응급 계산 플랫폼",
+    "Ettinger 9판 · Tobias · Plumb's · BSAVA 기반 100% 오프라인 수의 임상 감별진단 알고리즘 사전 및 약물·CRI·응급 계산기 앱",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
@@ -42,82 +37,33 @@ export const metadata: Metadata = {
   },
 };
 
-async function AuthenticatedHeaderActions() {
-  const access = await getAccess();
-  const owner = access.status === "owner";
-  const pendingCount = owner ? await getPendingAccessCount() : 0;
-
-  return (
-    <div className="flex items-center gap-2">
-      {owner ? <AdminAccessLink pendingCount={pendingCount} /> : null}
-      <PwaInstallBar />
-      <ThemeToggle />
-      <UserButton />
-    </div>
-  );
-}
-
 export default function RootLayout({ children }: { children: ReactNode }) {
-  const clerkReady = isClerkConfigured();
-
-  const innerShell = (
+  return (
     <html lang="ko" className="h-full antialiased" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="flex min-h-full flex-col">
+      <body className="flex min-h-full flex-col pb-[env(safe-area-inset-bottom)]">
         <ToastProvider>
-          {clerkReady ? (
-            <Suspense
-              fallback={
-                <div className="h-14 border-b border-border/70 bg-surface/80 backdrop-blur-xl" />
-              }
-            >
-              <Show when="signed-in">
-                <header className="sticky top-0 z-30 h-14 border-b border-border/70 bg-surface/80 backdrop-blur-2xl">
-                  <div className="mx-auto flex h-full w-full max-w-7xl items-center justify-between px-4 sm:px-6">
-                    <Link
-                      href="/"
-                      className="flex items-center gap-2 text-sm font-semibold tracking-tight text-foreground sm:text-base"
-                    >
-                      <span aria-hidden="true">🩺</span>
-                      <span>진단 · 약물 · 마취 계산기</span>
-                    </Link>
-                    <AuthenticatedHeaderActions />
-                  </div>
-                </header>
-                {children}
-              </Show>
-              <Show when="signed-out">
-                <SignInGate />
-              </Show>
-            </Suspense>
-          ) : (
-            <>
-              <header className="sticky top-0 z-30 h-14 border-b border-border/70 bg-surface/80 backdrop-blur-2xl">
-                <div className="mx-auto flex h-full w-full max-w-7xl items-center justify-between px-4 sm:px-6">
-                  <span className="flex items-center gap-2 text-sm font-semibold tracking-tight text-foreground sm:text-base">
-                    <span aria-hidden="true">🩺</span>
-                    <span>진단 · 약물 · 마취 계산기</span>
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <PwaInstallBar />
-                    <ThemeToggle />
-                  </div>
-                </div>
-              </header>
-              {children}
-            </>
-          )}
+          <header className="sticky top-0 z-30 border-b border-border/70 bg-surface/85 pt-[env(safe-area-inset-top)] backdrop-blur-2xl">
+            <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between px-3.5 sm:px-6">
+              <Link
+                href="/"
+                className="flex items-center gap-1.5 text-sm font-bold tracking-tight text-foreground sm:text-base"
+              >
+                <span aria-hidden="true">🩺</span>
+                <span>진단 · 약물 · 마취 사전</span>
+              </Link>
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <PwaInstallBar />
+                <ThemeToggle />
+              </div>
+            </div>
+          </header>
+          {children}
           <SiteFooter />
         </ToastProvider>
       </body>
     </html>
   );
-
-  if (!clerkReady) {
-    return innerShell;
-  }
-
-  return <ClerkProvider>{innerShell}</ClerkProvider>;
 }

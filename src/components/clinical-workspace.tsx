@@ -3,27 +3,8 @@
 import { useCallback, useMemo, useState, type FormEvent } from "react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { GlassCard } from "@/components/liquid-glass/glass-card";
-import {
-  GlassDialog,
-  GlassDialogClose,
-  GlassDialogContent,
-  GlassDialogDescription,
-  GlassDialogFooter,
-  GlassDialogTitle,
-} from "@/components/liquid-glass/glass-dialog";
 import { GlassInput } from "@/components/liquid-glass/glass-input";
 import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
-import {
-  createLocalEncounter,
-  createLocalPatient,
-  deleteLocalEncounter,
-  deleteLocalPatient,
-  updateLocalPatient,
-  useLocalEncounters,
-  useLocalPatients,
-  type LocalClinicalEncounter,
-  type LocalClinicalPatient,
-} from "@/lib/local-clinical-storage";
 import { BSAVA_DRUGS } from "@/lib/bsava-drugs";
 import {
   calculateFluidTherapyPlan,
@@ -42,8 +23,6 @@ import {
 import { AnalgesiaTabPanel } from "./analgesia-tab-panel";
 import { AnesthesiaTabPanel } from "./anesthesia-tab-panel";
 import { ClinicFormularyModal } from "./clinic-formulary-modal";
-import { ClinicOnboardingForm } from "./clinic-onboarding-gate";
-import type { ClinicSafeSummary } from "@/lib/clinic-onboarding";
 import { CriHypertonicTabPanel } from "./cri-hypertonic-tab-panel";
 import { DdxTriagePanel } from "./ddx-triage-panel";
 import type { SyringeCriPresetTarget } from "./emergency-seizure-board";
@@ -135,14 +114,14 @@ function createInitialConcentrations(): Record<string, number> {
   return map;
 }
 
-function createQuickEmergencyProfile(
+function createQuickCalculatorProfile(
   species: Species = "dog",
 ): ActivePatientProfile {
   return {
     id: null,
     isQuickEmergencyMode: true,
     chartNo: "",
-    name: "⚡ 응급 빠른 계산 환축",
+    name: "진료 환축",
     species,
     breed: "",
     sexNeuter: "CM",
@@ -155,53 +134,16 @@ function createQuickEmergencyProfile(
   };
 }
 
-function patientRowToProfile(row: LocalClinicalPatient): ActivePatientProfile {
-  return {
-    id: row.id,
-    isQuickEmergencyMode: false,
-    chartNo: row.chartNo ?? "",
-    name: row.name,
-    species: row.species === "cat" ? "cat" : "dog",
-    breed: row.breed ?? "",
-    sexNeuter: row.sexNeuter ?? "CM",
-    ageText: row.ageText ?? "",
-    weightKg: row.weightKg,
-    bcs: row.bcs ?? null,
-    riskFlags: Array.isArray(row.riskFlags) ? row.riskFlags : [],
-    memo: row.memo ?? "",
-    selectedDiagnoses: [],
-  };
-}
-
-export function ClinicalWorkspace({
-  clinicSummary,
-  isSystemOwner = false,
-  userEmail,
-}: {
-  clinicSummary?: ClinicSafeSummary | null;
-  isSystemOwner?: boolean;
-  userEmail?: string | null;
-} = {}) {
+export function ClinicalWorkspace() {
   const { showToast } = useToast();
-
-  const storageScope = clinicSummary?.clinicId ?? userEmail ?? "local";
-  const patients = useLocalPatients(storageScope);
-  const allEncounters = useLocalEncounters(storageScope);
-  const [patientSearch, setPatientSearch] = useState("");
-  const [sidebarOpenMobile, setSidebarOpenMobile] = useState(false);
-  const [showNewPatientModal, setShowNewPatientModal] = useState(false);
   const [showStockModal, setShowStockModal] = useState(false);
-  const [showClinicOnboardingModal, setShowClinicOnboardingModal] =
-    useState(false);
-  const [archivingCloud, setArchivingCloud] = useState(false);
-  const [lastNotionUrl, setLastNotionUrl] = useState<string | null>(null);
 
   const clinicStock = useClinicStock();
   const customStockCount = countCustomStockOverrides(clinicStock);
 
   const [activeTab, setActiveTab] = useState<ClinicalTabId>("ddx");
   const [activePatient, setActivePatient] = useState<ActivePatientProfile>(() =>
-    createQuickEmergencyProfile("dog"),
+    createQuickCalculatorProfile("dog"),
   );
   const [weightInputText, setWeightInputText] = useState<string>("10");
 
@@ -215,33 +157,17 @@ export function ClinicalWorkspace({
   const [pendingSyringeCriPreset, setPendingSyringeCriPreset] =
     useState<SyringeCriPresetTarget | null>(null);
 
-  // 탭 1 문진·진단 입력 상태 및 감별진단 결과 + 로컬 진료 세션 히스토리
+  // 탭 1 원서 알고리즘 사전 선택 상태
   const [historyText, setHistoryText] = useState("");
   const [vitalsText, setVitalsText] = useState("");
   const [customDxInput, setCustomDxInput] = useState("");
   const [ddxAnalysis, setDdxAnalysis] = useState<DdxAnalysisResponse | null>(
     null,
   );
-  const encounters = useMemo(
-    () =>
-      activePatient.id
-        ? allEncounters.filter((e) => e.patientId === activePatient.id)
-        : [],
-    [allEncounters, activePatient.id],
-  );
 
   // 탭 2 수액 계산 상태
   const [dehydrationPercent, setDehydrationPercent] = useState<number>(5);
   const [correctionHours, setCorrectionHours] = useState<number>(24);
-
-  // 새 환자 등록 폼 상태
-  const [newName, setNewName] = useState("");
-  const [newChartNo, setNewChartNo] = useState("");
-  const [newSpecies, setNewSpecies] = useState<Species>("dog");
-  const [newBreed, setNewBreed] = useState("");
-  const [newSex, setNewSex] = useState<SexNeuter>("CM");
-  const [newAge, setNewAge] = useState("");
-  const [newWeight, setNewWeight] = useState("5");
 
   const activeTabMeta =
     CLINICAL_TABS.find((t) => t.id === activeTab) ?? CLINICAL_TABS[0];
@@ -291,17 +217,6 @@ export function ClinicalWorkspace({
     ? weightValidation.weightKg
     : activePatient.weightKg;
 
-  const filteredPatients = useMemo(() => {
-    const q = patientSearch.trim().toLowerCase();
-    if (!q) return patients;
-    return patients.filter(
-      (p) =>
-        p.name.toLowerCase().includes(q) ||
-        (p.chartNo ?? "").toLowerCase().includes(q) ||
-        (p.breed ?? "").toLowerCase().includes(q),
-    );
-  }, [patients, patientSearch]);
-
   const safetyAlerts = useMemo(
     () =>
       evaluateClinicalSafetyAlerts({
@@ -344,165 +259,19 @@ export function ClinicalWorkspace({
     correctionHours,
   ]);
 
-  function handleSelectSavedPatient(row: LocalClinicalPatient) {
-    const profile = patientRowToProfile(row);
-    setActivePatient(profile);
-    setWeightInputText(String(profile.weightKg));
+  function handleResetSession() {
+    const quick = createQuickCalculatorProfile(activePatient.species);
+    setActivePatient(quick);
+    setWeightInputText(String(quick.weightKg));
     setHistoryText("");
     setVitalsText("");
     setDdxAnalysis(null);
-    setSidebarOpenMobile(false);
-    showToast(`'${row.name}' 환축 프로필을 불러왔습니다.`, "info");
-  }
-
-  function handleDeleteSavedPatient(row: LocalClinicalPatient) {
-    deleteLocalPatient(row.id, storageScope);
-    if (activePatient.id === row.id) {
-      const quick = createQuickEmergencyProfile(row.species);
-      setActivePatient(quick);
-      setWeightInputText(String(quick.weightKg));
-    }
-    showToast(`'${row.name}' 환축 기록을 기기에서 삭제했습니다.`, "info");
-  }
-
-  async function handleArchiveToNotionAndCentralDrive() {
-    if (!weightValidation.ok) {
-      showToast(weightValidation.error, "warning");
-      return;
-    }
-    setArchivingCloud(true);
-    try {
-      const fluidSummary = fluidPlan
-        ? `${dehydrationPercent}% 탈수 (${correctionHours}h 교정) — 유지 ${fluidPlan.maintenanceMlPerHr} + 교정 ${fluidPlan.deficitMlPerHr} = 총 ${fluidPlan.totalMlPerHr} mL/hr`
-        : "";
-
-      const res = await fetch("/api/archive", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          patientName: activePatient.name,
-          chartNo: activePatient.chartNo,
-          species: activePatient.species,
-          breed: activePatient.breed,
-          sexNeuter: activePatient.sexNeuter,
-          ageText: activePatient.ageText,
-          weightKg: effectiveWeightKg,
-          riskFlags: activeRiskDetails.map((f) => f.shortLabel),
-          selectedDiagnoses: activePatient.selectedDiagnoses,
-          chiefComplaint: historyText,
-          vitalsAndLabs: vitalsText,
-          ddxAnalysis,
-          fluidPlanSummary: fluidSummary,
-        }),
-      });
-
-      const data = (await res.json().catch(() => null)) as {
-        notionPageUrl?: string;
-        centralDriveBackedUp?: boolean;
-        error?: string;
-      } | null;
-
-      if (!res.ok || !data?.notionPageUrl) {
-        showToast(
-          data?.error ??
-            "Notion 저장에 실패했습니다. [🔑 병원 연동]에서 Notion 키와 데이터베이스 연결을 확인해 주세요.",
-          "error",
-        );
-        return;
-      }
-
-      setLastNotionUrl(data.notionPageUrl);
-      if (activePatient.id) {
-        createLocalEncounter(
-          {
-            patientId: activePatient.id,
-            weightAtVisitKg: effectiveWeightKg,
-            chiefComplaint: historyText,
-            vitalsAndLabs: vitalsText,
-            ddxSnapshot: ddxAnalysis,
-            selectedDiagnoses: activePatient.selectedDiagnoses,
-            medicalPlan: fluidPlan
-              ? {
-                  dehydrationPercent,
-                  correctionHours,
-                  totalFluidMlPerHr: fluidPlan.totalMlPerHr,
-                }
-              : null,
-          },
-          storageScope,
-        );
-      }
-      showToast(
-        "✅ 소속 병원 Notion 차트 저장 및 중앙 아카이브 백업이 완료되었습니다!",
-        "success",
-      );
-    } catch {
-      showToast("네트워크 오류로 Notion 차트 저장을 완료하지 못했습니다.", "error");
-    } finally {
-      setArchivingCloud(false);
-    }
-  }
-
-  function handleSaveEncounterRecord() {
-    if (!activePatient.id) {
-      showToast("먼저 상단 [➕ 이 환축을 차트로 저장]을 눌러 환축을 등록해 주세요.", "warning");
-      return;
-    }
-    if (!weightValidation.ok) {
-      showToast(weightValidation.error, "warning");
-      return;
-    }
-    createLocalEncounter(
-      {
-        patientId: activePatient.id,
-        weightAtVisitKg: effectiveWeightKg,
-        chiefComplaint: historyText,
-        vitalsAndLabs: vitalsText,
-        ddxSnapshot: ddxAnalysis,
-        selectedDiagnoses: activePatient.selectedDiagnoses,
-        medicalPlan: fluidPlan
-          ? {
-              dehydrationPercent,
-              correctionHours,
-              totalFluidMlPerHr: fluidPlan.totalMlPerHr,
-            }
-          : null,
-      },
-      storageScope,
-    );
-    showToast("💾 오늘 내원 진료 기록을 앱 내부에 즉시 저장했습니다.", "success");
-  }
-
-  function handleRestoreEncounter(enc: LocalClinicalEncounter) {
-    setHistoryText(enc.chiefComplaint ?? "");
-    setVitalsText(enc.vitalsAndLabs ?? "");
-    setWeightInputText(String(enc.weightAtVisitKg));
-    setActivePatient((prev) => ({
-      ...prev,
-      weightKg: enc.weightAtVisitKg,
-      selectedDiagnoses: Array.isArray(enc.selectedDiagnoses)
-        ? enc.selectedDiagnoses
-        : [],
-    }));
-    if (enc.ddxSnapshot && typeof enc.ddxSnapshot === "object") {
-      setDdxAnalysis(enc.ddxSnapshot as DdxAnalysisResponse);
-    }
-    showToast("📂 선택한 과거 내원 기록을 현재 화면에 복원했습니다.", "info");
-  }
-
-  function handleActivateQuickEmergency() {
-    const quick = createQuickEmergencyProfile(activePatient.species);
-    setActivePatient(quick);
-    setWeightInputText(String(quick.weightKg));
-    setActiveTab("anesthesia");
-    setSidebarOpenMobile(false);
-    showToast("⚡ 1초 응급 계산 모드로 전환했습니다.", "info");
+    showToast("계산 값을 기본 상태로 초기화했습니다.", "info");
   }
 
   function handleSpeciesSwitch(nextSpecies: Species) {
     const nextDefaultWeight =
-      activePatient.isQuickEmergencyMode &&
-      (effectiveWeightKg === 10 || effectiveWeightKg === 4)
+      effectiveWeightKg === 10 || effectiveWeightKg === 4
         ? nextSpecies === "dog"
           ? 10
           : 4
@@ -555,82 +324,7 @@ export function ClinicalWorkspace({
       }));
     }
     setCustomDxInput("");
-    showToast(`진단명 '${cleaned}'을(를) 현재 세션에 연결했습니다.`, "success");
-  }
-
-  function handleSaveActivePatientChanges() {
-    if (!activePatient.id) {
-      setNewSpecies(activePatient.species);
-      setNewWeight(String(effectiveWeightKg));
-      setShowNewPatientModal(true);
-      return;
-    }
-
-    if (!weightValidation.ok) {
-      showToast(weightValidation.error, "error");
-      return;
-    }
-
-    const updated = updateLocalPatient(
-      activePatient.id,
-      {
-        species: activePatient.species,
-        sexNeuter: activePatient.sexNeuter,
-        weightKg: weightValidation.weightKg,
-        riskFlags: activePatient.riskFlags,
-      },
-      storageScope,
-    );
-    if (!updated) {
-      showToast("환축 기록을 찾을 수 없습니다.", "error");
-      return;
-    }
-    showToast(
-      `'${activePatient.name}' 환축의 최신 체중·위험 태그를 기기에 저장했습니다.`,
-      "success",
-    );
-  }
-
-  function handleCreatePatient(e: FormEvent) {
-    e.preventDefault();
-    const check = validateWeightKg(newWeight);
-    if (!check.ok) {
-      showToast(check.error, "error");
-      return;
-    }
-    if (!newName.trim()) {
-      showToast("환축 이름을 입력해 주세요.", "warning");
-      return;
-    }
-
-    const created = createLocalPatient(
-      {
-        name: newName.trim(),
-        chartNo: newChartNo.trim() || null,
-        species: newSpecies,
-        breed: newBreed.trim() || null,
-        sexNeuter: newSex,
-        ageText: newAge.trim() || null,
-        weightKg: check.weightKg,
-        riskFlags: activePatient.isQuickEmergencyMode
-          ? activePatient.riskFlags
-          : [],
-      },
-      storageScope,
-    );
-
-    const profile = patientRowToProfile(created);
-    setActivePatient({
-      ...profile,
-      selectedDiagnoses: activePatient.selectedDiagnoses,
-    });
-    setWeightInputText(String(profile.weightKg));
-    setShowNewPatientModal(false);
-    setNewName("");
-    setNewChartNo("");
-    setNewBreed("");
-    setNewAge("");
-    showToast(`'${created.name}' 환축이 기기 내 차트에 즉시 저장되었습니다.`, "success");
+    showToast(`진단명 '${cleaned}'을(를) 현재 계산에 반영했습니다.`, "success");
   }
 
   async function handleCopyChartSummary() {
@@ -640,15 +334,14 @@ export function ClinicalWorkspace({
       activeRiskDetails.map((f) => f.shortLabel).join(", ") ||
       "특이 위험 플래그 없음";
     const dxLabel =
-      activePatient.selectedDiagnoses.join(", ") || "미지정 (문진 진행 중)";
+      activePatient.selectedDiagnoses.join(", ") || "미지정";
 
     const summary = [
-      `[임상 요약] ${activePatient.name}${activePatient.chartNo ? ` (#${activePatient.chartNo})` : ""}`,
-      `- 환축 정보: ${speciesLabel} / ${activePatient.breed || "품종 미기입"} / ${activePatient.sexNeuter} / ${effectiveWeightKg} kg`,
-      `- 위험 플래그: ${flagsLabel}`,
-      `- 잠정/확정 진단: ${dxLabel}`,
+      `[임상 계산 메모] ${speciesLabel} / ${activePatient.sexNeuter} / ${effectiveWeightKg} kg`,
+      `- 주의 플래그: ${flagsLabel}`,
+      `- 선택 진단: ${dxLabel}`,
       fluidPlan
-        ? `- 수액 플랜(${dehydrationPercent}% 탈수, ${correctionHours}h 교정): 유지 ${fluidPlan.maintenanceMlPerHr} mL/hr + 교정 ${fluidPlan.deficitMlPerHr} mL/hr = 총 ${fluidPlan.totalMlPerHr} mL/hr`
+        ? `- 수액(${dehydrationPercent}% 탈수, ${correctionHours}h 교정): 유지 ${fluidPlan.maintenanceMlPerHr} + 교정 ${fluidPlan.deficitMlPerHr} = 총 ${fluidPlan.totalMlPerHr} mL/hr`
         : "",
     ]
       .filter(Boolean)
@@ -656,224 +349,46 @@ export function ClinicalWorkspace({
 
     try {
       await navigator.clipboard.writeText(summary);
-      showToast(
-        "환자 임상 요약을 클립보드에 복사했습니다. (차트·노션 붙여넣기용)",
-        "success",
-      );
+      showToast("계산 요약을 클립보드에 복사했습니다.", "success");
     } catch {
-      showToast(
-        "클립보드 복사에 실패했습니다. 브라우저 권한을 확인해 주세요.",
-        "error",
-      );
+      showToast("클립보드 복사에 실패했습니다.", "error");
     }
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5 px-4 py-5 sm:px-6 lg:flex-row lg:items-start lg:py-6">
-      {/* =================================================================== */}
-      {/* 좌측 사이드바: 환자 목록 & ⚡ 1초 응급 계산 모드                    */}
-      {/* =================================================================== */}
-      <aside className="w-full shrink-0 lg:sticky lg:top-20 lg:w-72">
-        <div className="flex items-center justify-between gap-2 lg:hidden">
-          <GlassButton
-            size="lg"
-            onClick={() => setSidebarOpenMobile((v) => !v)}
-            className="flex-1 justify-between"
-          >
-            <span>📁 환자 차트 목록 ({patients.length}명)</span>
-            <span className="text-xs text-accent">
-              {sidebarOpenMobile ? "접기 ▲" : "열기 ▼"}
-            </span>
-          </GlassButton>
-          <GlassButton
-            size="lg"
-            material={activePatient.isQuickEmergencyMode ? "tinted" : "clear"}
-            onClick={handleActivateQuickEmergency}
-            className={
-              activePatient.isQuickEmergencyMode
-                ? "bg-rose-600 text-white"
-                : "text-rose-600 dark:text-rose-300"
-            }
-          >
-            ⚡ 1초 응급
-          </GlassButton>
-        </div>
-
-        <GlassCard
-          className={`${
-            sidebarOpenMobile ? "mt-3 block" : "hidden"
-          } p-4 lg:block`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold tracking-tight text-foreground">
-              환자 워크스페이스
-            </h2>
-            <GlassButton
-              size="sm"
-              material="tinted"
-              onClick={() => setShowNewPatientModal(true)}
-              className="bg-accent text-white"
-            >
-              + 새 환자
-            </GlassButton>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleActivateQuickEmergency}
-            className={`mt-3 flex min-h-11 w-full items-center justify-between rounded-2xl px-3.5 py-2.5 text-left text-xs font-semibold transition-all ${
-              activePatient.isQuickEmergencyMode
-                ? "bg-rose-600 text-white shadow-sm"
-                : "border border-rose-500/30 bg-rose-500/10 text-rose-700 hover:bg-rose-500/15 dark:text-rose-300"
-            }`}
-          >
-            <span>⚡ 1초 응급 빠른 계산 모드</span>
-            <span className="opacity-85">미등록 즉시</span>
-          </button>
-
-          <div className="mt-3">
-            <GlassInput
-              type="search"
-              size="md"
-              value={patientSearch}
-              onValueChange={setPatientSearch}
-              clearLabel="검색어 지우기"
-              placeholder="환축명 · 차트번호 · 품종 검색"
-              aria-label="저장된 환자 검색"
-              className="w-full"
-            />
-          </div>
-
-          <div className="mt-3 max-h-80 space-y-1.5 overflow-y-auto pr-0.5">
-            {filteredPatients.length === 0 ? (
-              <p className="rounded-2xl bg-background/60 px-3 py-6 text-center text-xs leading-relaxed text-muted">
-                {patients.length === 0
-                  ? "아직 저장된 환자가 없습니다. '+ 새 환자'로 등록해 두면 내과·외과·진통·마취 기록을 이어서 볼 수 있습니다."
-                  : "검색 조건에 맞는 환자가 없습니다."}
-              </p>
-            ) : (
-              filteredPatients.map((p) => {
-                const isSelected = activePatient.id === p.id;
-                return (
-                  <div
-                    key={p.id}
-                    className={`flex items-center justify-between gap-1 rounded-2xl px-3 py-2 transition-colors ${
-                      isSelected
-                        ? "bg-accent-soft text-accent ring-1 ring-accent/40"
-                        : "hover:bg-background/80"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      data-glass-pick=""
-                      onClick={() => handleSelectSavedPatient(p)}
-                      className="flex min-w-0 flex-1 flex-col text-left"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-sm font-semibold text-foreground">
-                          {p.species === "cat" ? "🐈" : "🐕"} {p.name}
-                        </span>
-                        <span className="shrink-0 text-xs font-semibold tabular-nums text-foreground/80">
-                          {p.weightKg} kg
-                        </span>
-                      </div>
-                      <span className="mt-0.5 truncate text-[11px] text-muted">
-                        {[p.chartNo ? `#${p.chartNo}` : null, p.breed, p.sexNeuter]
-                          .filter(Boolean)
-                          .join(" · ") || "기본 프로필"}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteSavedPatient(p)}
-                      aria-label={`${p.name} 삭제`}
-                      title="기기에서 이 환축 기록 삭제"
-                      className="ml-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-xs text-muted hover:bg-rose-500/15 hover:text-danger"
-                    >
-                      ×
-                    </button>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </GlassCard>
-      </aside>
-
-      {/* =================================================================== */}
-      {/* 우측 메인 임상 캔버스 (고정 환자 컨텍스트 바 + Liquid Glass 6-Tab)  */}
-      {/* =================================================================== */}
-      <div className="min-w-0 flex-1 space-y-5">
-        {/* 1. 상단 환축 컨텍스트 Liquid Glass 카드 (6개 탭 전체 공유) */}
+    <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-3.5 py-4 sm:gap-5 sm:px-6 sm:py-6">
+      <div className="min-w-0 flex-1 space-y-4 sm:space-y-5">
         <GlassCard
           role="region"
-          aria-label="현재 진료 환축 정보 및 위험 플래그"
-          className="p-5 sm:p-6"
+          aria-label="동물 종·체중·주의 플래그 빠른 입력"
+          className="p-4 sm:p-6"
         >
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <span
-                  className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                    activePatient.isQuickEmergencyMode
-                      ? "bg-rose-500/15 text-rose-600 dark:text-rose-300"
-                      : "bg-accent-soft text-accent"
-                  }`}
-                >
-                  {activePatient.isQuickEmergencyMode
-                    ? "⚡ 미등록 빠른 계산 중"
-                    : `차트 환자${activePatient.chartNo ? ` #${activePatient.chartNo}` : ""}`}
-                </span>
-                <h1 className="truncate text-xl font-semibold tracking-tight text-foreground">
-                  {activePatient.name}
-                </h1>
-                {activePatient.breed ? (
-                  <span className="text-xs text-muted">
-                    ({activePatient.breed} · {activePatient.sexNeuter}
-                    {activePatient.ageText ? ` · ${activePatient.ageText}` : ""})
-                  </span>
-                ) : null}
-              </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-bold text-accent">
+                ⚡ 오프라인 원서 사전 · 즉시 계산
+              </span>
+              <span className="hidden text-xs text-muted sm:inline">
+                환자 데이터 저장·전송 없음
+              </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               <GlassButton
-                size="md"
+                size="sm"
                 onClick={() => setActiveTab("anesthesia")}
                 className="border border-rose-500/35 text-danger"
               >
                 🚨 1초 발작·응급
               </GlassButton>
-              <GlassButton
-                size="md"
-                onClick={() => setShowClinicOnboardingModal(true)}
-                title="병원 Gemini·Notion 키 설정 및 소속 수의사 초대코드 확인"
-              >
-                🔑 {clinicSummary ? clinicSummary.clinicName : isSystemOwner ? "관리자 병원 연동" : "병원 연동"}
+              <GlassButton size="sm" onClick={handleOpenStockModal}>
+                ⚙️ 원내 약품 규격{customStockCount > 0 ? ` (${customStockCount})` : ""}
               </GlassButton>
-              <GlassButton size="md" onClick={handleOpenStockModal}>
-                ⚙️ 원내 구비 규격{customStockCount > 0 ? ` (${customStockCount})` : ""}
+              <GlassButton size="sm" onClick={handleCopyChartSummary}>
+                📋 요약 복사
               </GlassButton>
-              <GlassButton
-                size="md"
-                disabled={archivingCloud}
-                onClick={handleArchiveToNotionAndCentralDrive}
-                className="border border-accent/40 text-accent"
-              >
-                {archivingCloud ? "⏳ Notion 전송 중..." : "☁️ Notion 저장"}
-              </GlassButton>
-              <GlassButton size="md" onClick={handleCopyChartSummary}>
-                📋 차트 요약 복사
-              </GlassButton>
-              <GlassButton
-                size="md"
-                material="tinted"
-                onClick={handleSaveActivePatientChanges}
-                className="bg-accent text-white"
-              >
-                {activePatient.id
-                  ? "💾 현재 상태 저장"
-                  : "➕ 이 환축을 차트로 저장"}
+              <GlassButton size="sm" onClick={handleResetSession}>
+                초기화
               </GlassButton>
             </div>
           </div>
@@ -1166,102 +681,6 @@ export function ClinicalWorkspace({
                 </div>
               ) : null}
             </GlassCard>
-
-            {/* 환축별 진료 세션(Encounter) 기기 내장 저장 & 병원 Notion / 중앙 백업 카드 */}
-            <GlassCard className="space-y-3 p-5 sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-foreground">
-                  🗂️ 진료 기록 저장 · 병원 Notion 아카이빙
-                </h3>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <GlassButton
-                    size="sm"
-                    disabled={archivingCloud}
-                    onClick={handleArchiveToNotionAndCentralDrive}
-                    className="border border-accent/40 text-accent"
-                  >
-                    {archivingCloud ? "전송 중..." : "☁️ Notion 전송"}
-                  </GlassButton>
-                  <GlassButton
-                    size="sm"
-                    material="tinted"
-                    disabled={!activePatient.id}
-                    onClick={handleSaveEncounterRecord}
-                    className="bg-accent text-white"
-                  >
-                    💾 기기 내 저장
-                  </GlassButton>
-                </div>
-              </div>
-
-              {lastNotionUrl ? (
-                <div className="flex items-center justify-between rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs">
-                  <span className="font-semibold text-emerald-800 dark:text-emerald-200">
-                    ✅ 소속 병원 Notion 데이터베이스 저장 완료
-                  </span>
-                  <a
-                    href={lastNotionUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-bold text-accent underline"
-                  >
-                    Notion 페이지 열기 ↗
-                  </a>
-                </div>
-              ) : null}
-
-              {!activePatient.id ? (
-                <p className="text-xs text-muted">
-                  상단 <strong>[➕ 이 환축을 차트로 저장]</strong>으로 등록하면 내원할 때마다
-                  문진·감별진단·체중 변화를 외부 DB 없이 기기 안에 즉시 저장하고 다시 불러올 수 있습니다.
-                </p>
-              ) : encounters.length === 0 ? (
-                <p className="text-xs text-muted">
-                  아직 저장된 내원 히스토리가 없습니다. 문진·감별진단 작성 후 우측 상단
-                  저장 버튼을 눌러 첫 기록을 남겨 보세요.
-                </p>
-              ) : (
-                <div className="max-h-56 space-y-2 overflow-y-auto pr-1">
-                  {encounters.map((enc) => (
-                    <div
-                      key={enc.id}
-                      className="flex items-start justify-between gap-2 rounded-2xl border border-border/70 bg-background/70 p-3 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-semibold text-foreground">
-                          {new Date(enc.createdAt).toLocaleDateString("ko-KR")} ·{" "}
-                          {enc.weightAtVisitKg} kg
-                        </p>
-                        <p className="mt-0.5 truncate text-muted">
-                          {enc.chiefComplaint ||
-                            (Array.isArray(enc.selectedDiagnoses) &&
-                            enc.selectedDiagnoses.length > 0
-                              ? enc.selectedDiagnoses.join(", ")
-                              : "진료 스냅샷")}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => handleRestoreEncounter(enc)}
-                          className="min-h-7 rounded-lg border border-border bg-surface px-2.5 text-[11px] font-semibold text-accent hover:border-accent"
-                        >
-                          불러오기
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => deleteLocalEncounter(enc.id, storageScope)}
-                          aria-label="내원 기록 삭제"
-                          className="inline-flex size-7 items-center justify-center rounded-lg text-muted hover:bg-rose-500/15 hover:text-danger"
-                        >
-                          ×
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </GlassCard>
             </div>
           </section>
         ) : null}
@@ -1470,172 +889,11 @@ export function ClinicalWorkspace({
         ) : null}
       </div>
 
-      {/* =================================================================== */}
-      {/* 새 환자 차트 등록 Liquid Glass 모달 (GlassDialog)                   */}
-      {/* =================================================================== */}
-      <GlassDialog
-        open={showNewPatientModal}
-        onOpenChange={(open) => setShowNewPatientModal(open)}
-      >
-        <GlassDialogContent>
-          <form onSubmit={handleCreatePatient} className="flex flex-col gap-3.5">
-            <GlassDialogTitle>새 환자 차트 등록</GlassDialogTitle>
-            <GlassDialogDescription>
-              내과·외과·진통·마취 어느 탭에서든 이어서 진료할 수 있도록 기본
-              프로필을 저장합니다.
-            </GlassDialogDescription>
-
-            <div className="mt-1 space-y-3">
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold opacity-75">
-                    환축 이름 *
-                  </label>
-                  <GlassInput
-                    type="text"
-                    size="md"
-                    required
-                    value={newName}
-                    onValueChange={setNewName}
-                    clearLabel="이름 지우기"
-                    placeholder="예: 초코"
-                    className="w-full"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold opacity-75">
-                    차트번호 (선택)
-                  </label>
-                  <GlassInput
-                    type="text"
-                    size="md"
-                    value={newChartNo}
-                    onValueChange={setNewChartNo}
-                    clearLabel="차트번호 지우기"
-                    placeholder="예: 2026-0412"
-                    className="w-full"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold opacity-75">
-                    동물 종 *
-                  </label>
-                  <GlassTabs
-                    size="md"
-                    aria-label="등록 환축 동물 종"
-                    value={newSpecies}
-                    onValueChange={setNewSpecies}
-                    options={SPECIES_TAB_OPTIONS}
-                    className="w-full *:flex-1"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold opacity-75">
-                    체중 (kg) *
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    inputMode="decimal"
-                    min={0.1}
-                    max={120}
-                    step={0.1}
-                    value={newWeight}
-                    onChange={(e) => setNewWeight(e.target.value)}
-                    className="min-h-10 w-full rounded-full border border-black/15 bg-white/70 px-4 text-base font-semibold tabular-nums text-neutral-900 focus:outline-none sm:text-sm dark:border-white/20 dark:bg-neutral-900/70 dark:text-white"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2.5">
-                <div className="col-span-1">
-                  <label className="mb-1 block text-xs font-semibold opacity-75">
-                    성별
-                  </label>
-                  <select
-                    value={newSex}
-                    onChange={(e) => setNewSex(e.target.value as SexNeuter)}
-                    className="min-h-10 w-full rounded-full border border-black/15 bg-white/70 px-3 text-base text-neutral-900 focus:outline-none sm:text-xs dark:border-white/20 dark:bg-neutral-900/70 dark:text-white"
-                  >
-                    {SEX_NEUTER_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.short}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="col-span-1">
-                  <label className="mb-1 block text-xs font-semibold opacity-75">
-                    품종
-                  </label>
-                  <GlassInput
-                    type="text"
-                    size="md"
-                    clearable={false}
-                    value={newBreed}
-                    onValueChange={setNewBreed}
-                    placeholder="말티즈"
-                    className="w-full"
-                  />
-                </div>
-                <div className="col-span-1">
-                  <label className="mb-1 block text-xs font-semibold opacity-75">
-                    나이
-                  </label>
-                  <GlassInput
-                    type="text"
-                    size="md"
-                    clearable={false}
-                    value={newAge}
-                    onValueChange={setNewAge}
-                    placeholder="7세"
-                    className="w-full"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <GlassDialogFooter>
-              <GlassDialogClose variant="quiet">취소</GlassDialogClose>
-              <GlassDialogClose variant="solid" type="submit">
-                차트 생성
-              </GlassDialogClose>
-            </GlassDialogFooter>
-          </form>
-        </GlassDialogContent>
-      </GlassDialog>
-
       {/* 원내 구비 약품 · 보조제 규격 설정 모달 */}
       <ClinicFormularyModal
         open={showStockModal}
         onOpenChange={setShowStockModal}
       />
-
-      {/* 병원별 BYOK (Gemini · Notion · 초대코드) 설정 모달 */}
-      <GlassDialog
-        open={showClinicOnboardingModal}
-        onOpenChange={setShowClinicOnboardingModal}
-      >
-        <GlassDialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto">
-          <GlassDialogTitle>🔑 소속 동물병원 AI · Notion 연동 및 초대코드</GlassDialogTitle>
-          <GlassDialogDescription>
-            대표원장님은 병원의 Gemini API 키와 Notion 데이터베이스를 관리하고 소속 수의사용 초대코드를 복사·재발급할 수 있습니다.
-          </GlassDialogDescription>
-          <div className="mt-3">
-            <ClinicOnboardingForm
-              initialSummary={clinicSummary}
-              userEmail={userEmail}
-              onCompleted={() => setShowClinicOnboardingModal(false)}
-            />
-          </div>
-          <GlassDialogFooter>
-            <GlassDialogClose variant="quiet">닫기</GlassDialogClose>
-          </GlassDialogFooter>
-        </GlassDialogContent>
-      </GlassDialog>
     </div>
   );
 }

@@ -29,7 +29,7 @@ type LabModuleId = "azotemia" | "electrolyte" | "anemia" | "hepatic" | "effusion
 const DIAG_MODE_OPTIONS: readonly { value: DiagMode; label: string }[] = [
   { value: "pathway", label: "🧭 증상별 원서 플로우차트" },
   { value: "lab", label: "🔬 혈검·요·흉복수 정량 판독" },
-  { value: "freetext", label: "✍️ 자유 메모 · AI 보조" },
+  { value: "freetext", label: "🔍 키워드 빠른 트리아지" },
 ];
 
 const LAB_MODULE_OPTIONS: readonly { value: LabModuleId; label: string }[] = [
@@ -158,9 +158,6 @@ export function DdxTriagePanel({
   const [fluidBiliEffInput, setFluidBiliEffInput] = useState("");
   const [fluidTgInput, setFluidTgInput] = useState("");
   const [fluidPcvInput, setFluidPcvInput] = useState("");
-
-  // 온라인 AI 선택 호출 상태
-  const [analyzingAi, setAnalyzingAi] = useState(false);
 
   const activePathway = useMemo(
     () =>
@@ -367,55 +364,7 @@ export function DdxTriagePanel({
     });
     setJumpActions([]);
     onChangeAnalysis(localResult);
-    showToast("⚡ 오프라인 원서 트리아지 알고리즘으로 즉시 감별진단을 산출했습니다.", "success");
-  }
-
-  async function handleRunOptionalOnlineAiDdx() {
-    if (!historyText.trim() && !vitalsText.trim()) {
-      showToast("주증상(병력) 또는 신체검사 소견을 먼저 입력해 주세요.", "warning");
-      return;
-    }
-
-    setAnalyzingAi(true);
-    try {
-      const res = await fetch("/api/ddx", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          species: patient.species,
-          weightKg: effectiveWeightKg,
-          breed: patient.breed,
-          sexNeuter: patient.sexNeuter,
-          ageText: patient.ageText,
-          riskFlags: patient.riskFlags,
-          historyText,
-          vitalsText,
-        }),
-      });
-
-      const data = (await res.json().catch(() => null)) as {
-        analysis?: DdxAnalysisResponse;
-        error?: string;
-      } | null;
-
-      if (!res.ok || !data?.analysis) {
-        handleRunOfflineFreeTextDdx();
-        return;
-      }
-
-      setJumpActions([]);
-      onChangeAnalysis(data.analysis);
-      showToast(
-        data.analysis.source === "gemini-4-hydrogen"
-          ? "🤖 Gemini 4 Hydrogen 보조 감별진단이 완료되었습니다."
-          : "⚡ 오프라인 원서 규칙 기반으로 감별진단을 산출했습니다.",
-        "success",
-      );
-    } catch {
-      handleRunOfflineFreeTextDdx();
-    } finally {
-      setAnalyzingAi(false);
-    }
+    showToast("⚡ 원서 트리아지 알고리즘으로 즉시 감별진단을 산출했습니다.", "success");
   }
 
   async function handleCopyDdxReport() {
@@ -1319,18 +1268,9 @@ export function DdxTriagePanel({
                 size="md"
                 material="tinted"
                 onClick={handleRunOfflineFreeTextDdx}
-                className="bg-accent text-white"
+                className="w-full bg-accent text-white sm:w-auto"
               >
-                ⚡ 오프라인 원서 규칙 즉시 분석 (0.01초)
-              </GlassButton>
-              <GlassButton
-                size="md"
-                disabled={analyzingAi}
-                onClick={handleRunOptionalOnlineAiDdx}
-              >
-                {analyzingAi
-                  ? "⏳ AI 보조 해석 중..."
-                  : "🤖 온라인 AI 보조 해석 (선택)"}
+                ⚡ 원서 트리아지 규칙 즉시 검색 (0.01초 · 오프라인)
               </GlassButton>
             </div>
           </div>
@@ -1360,9 +1300,7 @@ export function DdxTriagePanel({
                     : "🩺 표준 내·외과 진단 워크업"}
               </span>
               <span className="text-[11px] text-muted">
-                {analysis.source === "gemini-4-hydrogen"
-                  ? "🤖 Gemini 4 Hydrogen 보조 해석"
-                  : "📘 Ettinger 9판 · Tobias 내장 알고리즘"}
+                📘 Ettinger 9판 · Tobias 내장 알고리즘
               </span>
             </div>
 

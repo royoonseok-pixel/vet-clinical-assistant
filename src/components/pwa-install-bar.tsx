@@ -112,25 +112,32 @@ export function PwaInstallBar() {
 
       <GlassDialog open={showGuideModal} onOpenChange={setShowGuideModal}>
         <GlassDialogContent className="max-w-md space-y-3">
-          <GlassDialogTitle>📲 빠른 계산기 앱으로 바탕화면·홈 화면에 저장</GlassDialogTitle>
+          <GlassDialogTitle>📲 핸드폰 홈 화면에 전용 어플로 추가</GlassDialogTitle>
           <GlassDialogDescription>
-            한 번 앱으로 추가해 두면 브라우저 주소창 없이 0.01초 만에 단독 계산기처럼 열리며 오프라인에서도 작동합니다.
+            홈 화면에 추가해 두면 로그인·인터넷·주소창 없이 0.01초 만에 단독 포켓 사전·계산기 어플로 열립니다.
           </GlassDialogDescription>
 
           <div className="space-y-2.5 text-xs leading-relaxed text-foreground">
             <div className="rounded-2xl border border-border/70 bg-background/70 p-3">
-              <p className="font-bold text-accent">💻 맥 / 윈도우 PC (크롬 · 엣지)</p>
+              <p className="font-bold text-accent">📱 아이폰 · 아이패드 (Safari)</p>
               <p className="mt-1 text-muted">
-                주소창 오른쪽 끝의 <strong>[앱 설치(모니터+화살표 아이콘)]</strong> 또는 우측 상단 메뉴(⋮) →{" "}
-                <strong>[전송, 저장, 공유] → [페이지를 앱으로 설치]</strong>를 누르면 바탕화면·Dock에 전용 아이콘이 생깁니다.
+                Safari 하단의 <strong>[공유 버튼 (⎋)]</strong>을 누른 뒤 아래로 내려{" "}
+                <strong>[홈 화면에 추가]</strong> → 우측 상단 <strong>[추가]</strong>를 누르면 홈 화면에 앱 아이콘이 생성됩니다.
               </p>
             </div>
 
             <div className="rounded-2xl border border-border/70 bg-background/70 p-3">
-              <p className="font-bold text-accent">📱 아이폰 · 아이패드 · 맥 Safari</p>
+              <p className="font-bold text-accent">📱 갤럭시 · 안드로이드 (크롬 · 삼성인터넷)</p>
               <p className="mt-1 text-muted">
-                Safari 상단/하단의 <strong>[공유 버튼 (⎋)]</strong>을 누른 뒤{" "}
-                <strong>[홈 화면에 추가]</strong> (맥은 <strong>[Dock에 추가]</strong>)를 누르면 네이티브 앱처럼 설치됩니다.
+                우측 상단/하단 메뉴(⋮ 또는 ≡) → <strong>[앱 설치]</strong> 또는{" "}
+                <strong>[현재 페이지 추가 → 홈 화면]</strong>을 누르면 일반 어플처럼 설치됩니다.
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-border/70 bg-background/70 p-3">
+              <p className="font-bold text-accent">💻 맥 / 윈도우 PC</p>
+              <p className="mt-1 text-muted">
+                크롬·엣지 주소창 우측 끝 <strong>[앱 설치 아이콘]</strong> 또는 Safari <strong>[파일 → Dock에 추가]</strong>로 바탕화면에 고정할 수 있습니다.
               </p>
             </div>
           </div>

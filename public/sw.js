@@ -1,5 +1,5 @@
 // 오프라인 독립 실행형 임상 진단·약물 계산기 서비스워커
-const CACHE_NAME = "vet-clinical-calc-v2";
+const CACHE_NAME = "vet-clinical-calc-v3";
 const PRECACHE_URLS = [
   "/",
   "/manifest.json",
